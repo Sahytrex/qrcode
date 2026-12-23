@@ -51,4 +51,14 @@ npm run build
 node dist/esm/cli.js --help
 ```
 
-The package license and publication process are pending.
+## Versions and release notes
+
+The package version is 1.0.0 until the first public npm release. Keep package.json and package-lock.json aligned, and continue committing changes without incrementing the version during initial development.
+
+Record user-facing changes in [CHANGELOG.md](CHANGELOG.md) under the unreleased version, using categories such as Added, Changed, Fixed, Deprecated, Removed and Security.
+
+When publishing the first version, replace the Unreleased label in the 1.0.0 heading with the actual release date in YYYY-MM-DD format. After the first release, accumulate changes in a new Unreleased section and choose the next version according to semantic versioning. Move the changes into a dated version heading at release time.
+
+Before a release, run the project checks and inspect the npm package with `npm pack --dry-run`.
+
+The package license and first publication are pending.

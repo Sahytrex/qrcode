@@ -75,3 +75,7 @@ DPI describes the physical size when the image is printed at that resolution. Br
 - Plain browser scripts: serve `dist/browser/index.global.js`; the namespace is `SahytrexQRCode`.
 
 The Node.js builds include TypeScript declarations. The browser builds bundle browser-compatible dependencies.
+
+## Release history
+
+See [CHANGELOG.md](CHANGELOG.md) for versioned release notes.
