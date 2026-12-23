@@ -1,0 +1,77 @@
+{
+  "name": "@sahytrex/qrcode",
+  "version": "1.0.0",
+  "description": "QR code utilities for Node.js by Sahytrex Technologies.",
+  "author": "Sahytrex Technologies",
+  "keywords": [
+    "qrcode",
+    "qr-code"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "@types/qrcode": "^1.5.6",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0"
+  },
+  "type": "module",
+  "main": "./dist/cjs/index.cjs",
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "browser": {
+        "types": "./dist/esm/browser.d.ts",
+        "default": "./dist/browser/index.js"
+      },
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.cjs"
+      },
+      "default": "./dist/esm/index.js"
+    },
+    "./browser": {
+      "types": "./dist/esm/browser.d.ts",
+      "default": "./dist/browser/index.js"
+    },
+    "./browser/global": "./dist/browser/index.global.js"
+  },
+  "files": [
+    "dist/esm",
+    "dist/cjs",
+    "dist/browser"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "tsc --watch",
+    "build": "tsc && tsc --emitDeclarationOnly --outDir dist/cjs && node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run build && node --test",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  },
+  "module": "./dist/esm/index.js",
+  "browser": "./dist/browser/index.js",
+  "bin": {
+    "sahytrex-qrcode": "./dist/esm/cli.js"
+  }
+}
