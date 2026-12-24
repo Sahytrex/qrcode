@@ -53,6 +53,8 @@ node dist/esm/cli.js --help
 
 ## Versions and release notes
 
+Develop on short-lived branches such as `feat/camera-scanning` or `fix/reader-timeout`. Open a pull request into `main`. GitHub Actions checks formatting, types, lint, tests and package contents on pull requests and main pushes. Publishing to npm is a separate manual step from a verified commit on main.
+
 The first npm release was 1.0.0-beta.0. Keep package.json and package-lock.json aligned.
 
 Record user-facing changes in [CHANGELOG.md](CHANGELOG.md) under the unreleased version, using categories such as Added, Changed, Fixed, Deprecated, Removed and Security.
