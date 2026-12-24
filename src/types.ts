@@ -167,6 +167,8 @@ export interface QrMetric {
   maskPattern: QrMaskPattern | undefined;
   /** Print dimensions recommended for the selected version, DPI and scanner module size. */
   recommendedPrintSize: QrPrintSize;
+  /** Original symbol metrics when the builder was initialized from an image. */
+  source?: QrSourceMetric;
 }
 
 /**
@@ -210,3 +212,101 @@ export type QrOutputCallback<T> = (
  * @param metric - Calculated metrics on success; undefined on failure.
  */
 export type QrMetricCallback = (error: Error | null, metric?: QrMetric) => void;
+
+/** RGBA image pixels, with exactly four bytes per pixel in row-major order. */
+export interface QrImageData {
+  /** Source image width in pixels. */
+  width: number;
+  /** Source image height in pixels. */
+  height: number;
+  /** RGBA pixels, including alpha. */
+  data: QrBinary;
+}
+
+/** Encoded image bytes, including Node.js Buffer and ArrayBuffer. */
+export type QrImageBuffer = QrBinary | ArrayBuffer;
+
+/** Image input supported in both Node.js and browsers, including SVG markup. */
+export type QrImageSource = QrImageData | Blob | string;
+
+/** Pixel coordinates of a detected symbol corner in the source image. */
+export interface QrPoint {
+  /** Horizontal coordinate. */
+  x: number;
+  /** Vertical coordinate. */
+  y: number;
+}
+
+/** Detected corners of the QR symbol, excluding its quiet zone. */
+export interface QrPosition {
+  /** Top-left symbol corner. */
+  topLeft: QrPoint;
+  /** Top-right symbol corner. */
+  topRight: QrPoint;
+  /** Bottom-right symbol corner. */
+  bottomRight: QrPoint;
+  /** Bottom-left symbol corner. */
+  bottomLeft: QrPoint;
+}
+
+/** Original QR symbol information recovered from an input image. */
+export interface QrSourceMetric {
+  /** Version of the detected standard QR Code, from 1 to 40. */
+  version: number;
+  /** Module count on each side of the detected symbol. */
+  modules: number;
+  /** Error correction level of the detected symbol, if available. */
+  errorCorrectionLevel?: QrErrorCorrectionLevel;
+  /** Mask pattern of the detected symbol, if available. */
+  maskPattern?: QrMaskPattern;
+  /** Input image width in pixels; SVG uses rasterized dimensions. */
+  widthPx: number;
+  /** Input image height in pixels; SVG uses rasterized dimensions. */
+  heightPx: number;
+  /** Estimated symbol width in pixels (average of opposite detected edges). */
+  symbolWidthPx: number;
+  /** Estimated symbol height in pixels (average of opposite detected edges). */
+  symbolHeightPx: number;
+  /** Detected QR symbol corners, in source image coordinates. */
+  position: QrPosition;
+  /** Rotation of the detected symbol, in degrees. */
+  rotation: number;
+  /** Whether the detected symbol was mirrored. */
+  isMirrored: boolean;
+  /** Whether the detected symbol has reversed light and dark modules. */
+  isInverted: boolean;
+  /** Number of decoded raw payload bytes. */
+  payloadBytes: number;
+  /** Content classification reported by the decoder. */
+  contentType: 'Text' | 'Binary' | 'Mixed' | 'GS1' | 'ISO15434' | 'UnknownECI';
+  /** Whether the original symbol contains an Extended Channel Interpretation tag. */
+  hasECI: boolean;
+  /** Symbology identifier reported by the decoder. */
+  symbologyIdentifier: string;
+  /** Number of symbols in a structured-append sequence, if applicable. */
+  sequenceSize?: number;
+  /** Zero-based symbol index in a structured-append sequence, if applicable. */
+  sequenceIndex?: number;
+  /** Identifier associated with the structured-append sequence. */
+  sequenceId?: string;
+}
+
+/** Payload and original symbol information returned by decode(). */
+export interface QrDecoded {
+  /** Decoded human-readable text, using the character interpretation of the decoder. */
+  text: string;
+  /** Original decoded payload bytes, without character-set conversion. */
+  bytes: Uint8Array;
+  /** Observed metrics for the original symbol and image. */
+  metric: QrSourceMetric;
+}
+
+/**
+ * Error-first callback for decoding an existing QR code.
+ * @param error - Error if the source could not be read, otherwise null.
+ * @param result - Decoded text, bytes and original metrics on success.
+ */
+export type QrDecodeCallback = (
+  error: Error | null,
+  result?: QrDecoded,
+) => void;

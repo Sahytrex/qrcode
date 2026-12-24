@@ -4,8 +4,18 @@ import QRCode, {
 } from 'qrcode';
 import { calculateMetric, resolveOptions } from './metrics.js';
 import { normalizePayload } from './payload.js';
+import {
+  copyImageBuffer,
+  copyImageData,
+  type ImageReader,
+} from './image-reader.js';
 import type {
   QrFormat,
+  QrDecodeCallback,
+  QrDecoded,
+  QrImageBuffer,
+  QrImageSource,
+  QrImageData,
   QrMetric,
   QrMetricCallback,
   QrOptions,
@@ -41,6 +51,10 @@ export function notifyOutput<T>(
  */
 export class QrCodeBuilder {
   private content?: string | QRCodeSegment[];
+  private source?: {
+    load: () => Promise<QrDecoded>;
+    decoded?: Promise<QrDecoded>;
+  };
   private version?: number;
   private explicitVersion = false;
   private readonly options: QrOptions;
@@ -49,13 +63,16 @@ export class QrCodeBuilder {
    * Create a builder with persistent default options.
    * @param options - Encoding, rendering and print calculation defaults.
    */
-  constructor(options: QrOptions = {}) {
+  constructor(
+    options: QrOptions = {},
+    private readonly imageReader: ImageReader,
+  ) {
     this.options = { ...options, color: options.color && { ...options.color } };
   }
 
   /**
-   * Set a minimum or fixed QR code version. If omitted, the encoder chooses
-   * a version automatically.
+   * Set a minimum or fixed QR code version. For a newly assigned payload, the encoder chooses
+   * a version automatically when this method is omitted. Image sources retain their original version when possible.
    * @param version - Integer QR version from 1 to 40.
    * @param explicit - When true, require this exact version. Defaults to false,
    * allowing the encoder to increase the version if the payload needs more space.
@@ -79,19 +96,114 @@ export class QrCodeBuilder {
   }
 
   /**
-   * Assign the text, raw bytes or ordered encoding segments to encode.
+   * Assign the text, raw bytes or ordered encoding segments to encode. Replaces any assigned image source.
    * @param content - A non-empty QR payload. Binary input is copied.
    * @returns This builder for further configuration.
    * @throws TypeError if the payload or a segment is empty or invalid.
    */
   payload(content: QrPayload): this {
     this.content = normalizePayload(content);
+    this.source = undefined;
     return this;
   }
 
   /**
+   * Assign encoded QR image bytes for deferred decoding.
+   * @param input - An ArrayBuffer, Uint8Array, Uint8ClampedArray or Node.js Buffer.
+   * @returns This builder. The input bytes are copied.
+   */
+  fromBuffer(input: QrImageBuffer): this {
+    const bytes = copyImageBuffer(input);
+    return this.setImageSource(() => this.imageReader(bytes));
+  }
+
+  /**
+   * Assign RGBA pixels, an image Blob, or SVG markup for deferred decoding.
+   * @param image - Image data containing a standard QR code.
+   * @returns This builder.
+   */
+  fromImage(image: QrImageSource): this {
+    if (typeof image === 'string') {
+      return this.fromBuffer(new TextEncoder().encode(image));
+    }
+    if (image instanceof Blob) {
+      return this.setImageSource(async () =>
+        this.imageReader(new Uint8Array(await image.arrayBuffer())),
+      );
+    }
+    const pixels = copyImageData(image);
+    return this.setImageSource(() => this.imageReader(pixels));
+  }
+
+  /**
+   * Assign a File or Blob containing a QR image for deferred decoding.
+   * @param file - Encoded image File or Blob.
+   * @returns This builder.
+   */
+  fromFile(file: Blob): this {
+    return this.fromImage(file);
+  }
+
+  /**
+   * Assign an image URI. HTTP(S), data and runtime-supported blob URIs are
+   * fetched only when an operation needs the source. Browser requests obey CORS.
+   * @param uri - Absolute URI or browser-relative image URL.
+   * @returns This builder.
+   */
+  fromURI(uri: string | URL): this {
+    const url = String(uri);
+    return this.setImageSource(async () => {
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error('Unable to fetch QR image: HTTP ' + response.status);
+      }
+      return this.imageReader(new Uint8Array(await response.arrayBuffer()));
+    });
+  }
+
+  /**
+   * Read the original QR content and observed source metrics.
+   * @param callback - Optional error-first callback receiving the decoded result.
+   * @returns A Promise resolving to text, exact payload bytes and source metrics.
+   * Rejects if the image contains no readable standard QR code.
+   */
+  decode(callback?: QrDecodeCallback): Promise<QrDecoded> {
+    const promise = this.decodeSource().then((result) =>
+      structuredClone(result),
+    );
+    if (callback) {
+      void promise.then(
+        (result) => callback(null, result),
+        (error: unknown) => callback(asError(error)),
+      );
+    }
+    return promise;
+  }
+
+  protected setImageSource(load: () => Promise<QrDecoded>): this {
+    this.content = undefined;
+    this.source = { load };
+    return this;
+  }
+
+  protected readImage(input: QrImageData | Uint8Array): Promise<QrDecoded> {
+    return this.imageReader(input);
+  }
+
+  private async decodeSource(source = this.source): Promise<QrDecoded> {
+    if (!source) {
+      throw new Error('Assign a QR image source before decoding.');
+    }
+    source.decoded ??= source.load().catch((error: unknown) => {
+      source.decoded = undefined;
+      throw error;
+    });
+    return source.decoded;
+  }
+
+  /**
    * Calculate the required and actual QR versions, image dimensions and
-   * recommended print size without rendering an image.
+   * recommended print size without rendering an image. For a decoded image, the original symbol information is included in metric.source.
    * @param optionsOrCallback - Per-operation options or an error-first callback.
    * @param callback - Optional callback receiving (error, metric).
    * @returns A Promise resolving to the calculated metrics.
@@ -241,31 +353,54 @@ export class QrCodeBuilder {
     const type = format === 'svg' ? 'image/svg+xml' : 'image/png';
     return { output: new Blob([content], { type }), metric };
   }
-  private prepare(overrides: QrOptions) {
-    if (this.content === undefined) {
-      throw new Error(
-        'Set a QR code payload before requesting output or metrics.',
-      );
-    }
-    const content = this.content;
-    const options = resolveOptions({
+  private async prepare(overrides: QrOptions) {
+    const source = this.source;
+    const assigned = this.content;
+    const requestedVersion = this.version;
+    const explicitVersion = this.explicitVersion;
+    const configured = {
       ...this.options,
       ...overrides,
       color: { ...this.options.color, ...overrides.color },
+    };
+    if (assigned === undefined && !source) {
+      throw new Error(
+        'Set a QR code payload or image before requesting output or metrics.',
+      );
+    }
+
+    const decoded = source ? await this.decodeSource(source) : undefined;
+    let content = assigned;
+    if (decoded) {
+      // Preserve exact payload bytes; use optimized text encoding only if UTF-8
+      // reproduces the decoded bytes exactly.
+      const utf8 = new TextEncoder().encode(decoded.text);
+      const matches =
+        utf8.length === decoded.bytes.length &&
+        utf8.every((byte, index) => byte === decoded.bytes[index]);
+      content = normalizePayload(matches ? decoded.text : decoded.bytes);
+    }
+    if (content === undefined) {
+      throw new Error('No QR code payload is available.');
+    }
+    const options = resolveOptions({
+      ...configured,
+      errorCorrectionLevel:
+        configured.errorCorrectionLevel ?? decoded?.metric.errorCorrectionLevel,
     });
     const encoding = {
       errorCorrectionLevel: options.errorCorrectionLevel,
       maskPattern: options.maskPattern,
     };
     const minimum = QRCode.create(content, encoding);
-    const requested = this.explicitVersion
-      ? this.version
-      : Math.max(this.version ?? minimum.version, minimum.version);
-    // Preserve automatic segmentation when the minimum version already fits.
+    const requested = explicitVersion
+      ? requestedVersion
+      : Math.max(
+          requestedVersion ?? decoded?.metric.version ?? minimum.version,
+          minimum.version,
+        );
     const version =
-      this.explicitVersion || requested !== minimum.version
-        ? requested
-        : undefined;
+      explicitVersion || requested !== minimum.version ? requested : undefined;
     const symbol =
       version === undefined
         ? minimum
@@ -275,6 +410,9 @@ export class QrCodeBuilder {
       Math.min(minimum.version, symbol.version),
       options,
     );
+    if (decoded) {
+      metric.source = structuredClone(decoded.metric);
+    }
     const renderOptions: QRCodeRenderersOptions = {
       ...encoding,
       version,
@@ -287,7 +425,7 @@ export class QrCodeBuilder {
   }
 
   private async calculate(options: QrOptions): Promise<QrMetric> {
-    return this.prepare(options).metric;
+    return (await this.prepare(options)).metric;
   }
 
   private render(format: 'svg', options: QrOptions): Promise<QrResult<string>>;
@@ -303,7 +441,7 @@ export class QrCodeBuilder {
     format: QrFormat,
     options: QrOptions,
   ): Promise<QrResult<string | Uint8Array>> {
-    const { content, metric, renderOptions } = this.prepare(options);
+    const { content, metric, renderOptions } = await this.prepare(options);
     switch (format) {
       case 'svg': {
         const output = await QRCode.toString(content, {

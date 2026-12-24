@@ -1,6 +1,6 @@
 {
   "name": "@sahytrex/qrcode",
-  "version": "1.0.0",
+  "version": "1.0.0-beta.0",
   "description": "QR code utilities for Node.js by Sahytrex Technologies.",
   "author": "Sahytrex Technologies",
   "keywords": [
@@ -68,7 +68,10 @@
     "prepack": "npm run build"
   },
   "dependencies": {
-    "qrcode": "^1.5.4"
+    "@resvg/resvg-wasm": "^2.6.2",
+    "image-size": "^2.4.0",
+    "qrcode": "^1.5.4",
+    "zxing-wasm": "^3.1.9"
   },
   "module": "./dist/esm/index.js",
   "browser": "./dist/browser/index.js",

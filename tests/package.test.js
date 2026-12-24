@@ -36,7 +36,7 @@ test('loads the browser global bundle without Node globals', () => {
     new URL('../dist/browser/index.global.js', import.meta.url),
     'utf8',
   );
-  const context = {};
+  const context = { TextEncoder, TextDecoder, atob, Blob, URL };
   runInNewContext(source, context);
   assert.equal(typeof context.SahytrexQRCode, 'object');
 });

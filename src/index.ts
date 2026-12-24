@@ -1,4 +1,5 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { nodeImageReader } from './node-reader.js';
 import { extname } from 'node:path';
 import { QrCodeBuilder, notifyOutput } from './builder.js';
 import type {
@@ -20,6 +21,33 @@ export interface QrSaveOptions extends QrOptions {
 
 /** Node.js QR code builder with asynchronous filesystem saving. */
 export class NodeQrCodeBuilder extends QrCodeBuilder {
+  /** Create a Node.js builder with default encoding and rendering options. */
+  constructor(options: QrOptions = {}) {
+    super(options, nodeImageReader);
+  }
+
+  /**
+   * Assign a local image file path, file URL, or Blob. The file is read
+   * when decoding, metric calculation or rendering is requested.
+   */
+  override fromFile(file: string | URL | Blob): this {
+    if (file instanceof Blob) {
+      return super.fromFile(file);
+    }
+    const path = typeof file === 'string' ? file : new URL(file.href);
+    return this.setImageSource(async () =>
+      this.readImage(await readFile(path)),
+    );
+  }
+
+  /** Assign an image URI, including local file URLs and HTTP(S) or data URIs. */
+  override fromURI(uri: string | URL): this {
+    const value = String(uri);
+    if (/^file:/i.test(value)) {
+      return this.fromFile(new URL(value));
+    }
+    return super.fromURI(value);
+  }
   /**
    * Generate an SVG or PNG and write it to a file on the Node.js filesystem.
    * An existing destination file is overwritten.
@@ -63,7 +91,7 @@ export class NodeQrCodeBuilder extends QrCodeBuilder {
 
 /**
  * Create an independent fluent QR code builder for Node.js.
- * Supports SVG, PNG, Blob, print metrics and filesystem saving.
+ * Supports QR decoding, SVG, PNG, Blob, print metrics and filesystem saving.
  * @param options - Default encoding, rendering and print calculation settings.
  * @returns A new Node.js QR code builder.
  * @example
