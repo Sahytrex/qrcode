@@ -1,6 +1,6 @@
 {
   "name": "@sahytrex/qrcode",
-  "version": "1.0.0-beta.0",
+  "version": "1.0.0-beta.1",
   "description": "QR code utilities for Node.js by Sahytrex Technologies.",
   "author": "Sahytrex Technologies",
   "keywords": [

@@ -114,3 +114,21 @@ The Node.js builds include TypeScript declarations. The browser builds bundle br
 ## Release history
 
 See [CHANGELOG.md](CHANGELOG.md) for versioned release notes.
+
+## Camera scanning
+
+On HTTPS or localhost, start a one-shot scan from a user action.
+
+```ts
+import { qrCode } from '@sahytrex/qrcode/browser';
+
+const controller = new AbortController();
+const source = qrCode().fromCamera({
+  signal: controller.signal,
+  timeoutMs: 30000,
+});
+const { text, metric } = await source.decode();
+const { output } = await source.setVersion(3).svg();
+```
+
+The first operation requests video and scans until it finds a QR code. Later operations reuse the decoded result. Call `controller.abort()` to cancel. Set `video: { facingMode: 'user' }` for the front camera or supply a device ID. The browser releases the stream when scanning ends.

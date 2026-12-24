@@ -209,3 +209,63 @@ test('browser ESM decodes a PNG using embedded WebAssembly without fetching it',
   const result = await browserQrCode().fromBuffer(output).decode();
   assert.equal(result.text, 'Offline browser');
 });
+
+test('camera scanning retries blank frames, caches the result and stops tracks', async (t) => {
+  const { qrCode: browser } = await import('@sahytrex/qrcode/browser');
+  const symbol = QRCode.create('Raw pixels');
+  const width = (symbol.modules.size + 8) * 5;
+  const data = new Uint8ClampedArray(width * width * 4).fill(255);
+  for (let y = 20; y < width - 20; y++) {
+    for (let x = 20; x < width - 20; x++) {
+      if (symbol.modules.get(Math.floor(y / 5) - 4, Math.floor(x / 5) - 4)) {
+        const offset = (y * width + x) * 4;
+        data.fill(0, offset, offset + 3);
+      }
+    }
+  }
+  let frames = 0;
+  let stops = 0;
+  const stream = { active: true, getTracks: () => [{ stop: () => stops++ }] };
+  const getUserMedia = t.mock.fn(async () => stream);
+  const globals = {
+    navigator: { mediaDevices: { getUserMedia } },
+    document: {
+      createElement: (tag) =>
+        tag === 'video'
+          ? { play: async () => {}, videoWidth: width, videoHeight: width }
+          : {
+              getContext: () => ({
+                drawImage() {},
+                getImageData: () => ({
+                  width,
+                  height: width,
+                  data: frames++
+                    ? data
+                    : new Uint8ClampedArray(data.length).fill(255),
+                }),
+              }),
+            },
+    },
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+    t.after(() =>
+      previous
+        ? Object.defineProperty(globalThis, key, previous)
+        : Reflect.deleteProperty(globalThis, key),
+    );
+  }
+  const source = browser().fromCamera({ timeoutMs: 2000 });
+  assert.equal(getUserMedia.mock.callCount(), 0);
+  assert.equal((await source.decode()).text, 'Raw pixels');
+  assert.equal((await source.setVersion(4).svg()).metric.version, 4);
+  assert.equal(getUserMedia.mock.callCount(), 1);
+  assert.equal(stops, 1);
+  assert.equal(typeof qrCode().fromCamera, 'undefined');
+  frames = 0;
+  await assert.rejects(browser().fromCamera({ timeoutMs: 30 }).decode(), {
+    name: 'TimeoutError',
+  });
+  assert.equal(stops, 2);
+});

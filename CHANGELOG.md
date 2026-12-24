@@ -2,6 +2,13 @@
 
 All notable changes to this package will be documented here by release version.
 
+## [1.0.0-beta.1] - 2026-12-24
+
+### Added
+
+- Scan a QR code in the browser with `qrCode().fromCamera().decode()`. Scanning retries unreadable frames and releases the camera on success, cancellation, timeout or failure.
+- Choose a camera with video constraints, cancel with an AbortSignal or adjust the default 30-second timeout. Subsequent operations on the same builder reuse the decoded result.
+
 ## [1.0.0-beta.0] - 2026-12-24
 
 ### Added

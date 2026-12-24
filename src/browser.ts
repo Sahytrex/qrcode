@@ -1,3 +1,5 @@
+import { scanCamera, type QrCameraOptions } from './camera.js';
+export type { QrCameraOptions };
 import { QrCodeBuilder as BaseQrCodeBuilder } from './builder.js';
 import {
   browserImageReader,
@@ -13,6 +15,18 @@ export type { BrowserQrImage };
 export class QrCodeBuilder extends BaseQrCodeBuilder {
   constructor(options: QrOptions = {}) {
     super(options, browserImageReader);
+  }
+
+  /**
+   * Scan the first readable QR code when an output, metric or decode is awaited.
+   * Releases the camera after success, cancellation, timeout or failure.
+   * @example
+   * const result = await qrCode().fromCamera().decode();
+   */
+  fromCamera(options: QrCameraOptions = {}): this {
+    return this.setImageSource(() =>
+      scanCamera(options, (pixels) => this.readImage(pixels)),
+    );
   }
 
   /**

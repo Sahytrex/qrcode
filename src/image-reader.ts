@@ -136,7 +136,9 @@ export function createImageReader(
       (item) => item.isValid && item.format === 'QRCode',
     );
     if (!result) {
-      throw new Error('No readable standard QR code was found in the image.');
+      throw new NoQrCodeError(
+        'No readable standard QR code was found in the image.',
+      );
     }
 
     let extra: Record<string, unknown> = {};
@@ -187,3 +189,5 @@ export function createImageReader(
     };
   };
 }
+
+export class NoQrCodeError extends Error {}
